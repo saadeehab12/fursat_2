@@ -1,7 +1,7 @@
-import { Check, Eraser, CheckSquare } from 'lucide-react';
+import { Check, Eraser, CheckSquare, Star } from 'lucide-react';
 import { useEffect, useRef, type KeyboardEvent, type PointerEvent } from 'react';
 import { fmtHour, fmtHourCompact, fmtRange } from '../lib/dates';
-import type { DayLabel } from '../types';
+import type { DayLabel, Win } from '../types';
 
 type AvailabilityGridProps = {
   days: DayLabel[];
@@ -11,6 +11,7 @@ type AvailabilityGridProps = {
   onChange: (next: boolean[]) => void;
   groupCounts?: number[];
   totalPeople?: number;
+  bestWin?: Win;
   readOnly?: boolean;
 };
 
@@ -22,6 +23,7 @@ export function AvailabilityGrid({
   onChange,
   groupCounts,
   totalPeople = 0,
+  bestWin,
   readOnly = false,
 }: AvailabilityGridProps) {
   const H = b - a;
@@ -137,9 +139,20 @@ export function AvailabilityGrid({
     <div className="space-y-3">
       {/* Toolbar & hint */}
       <div className="flex flex-wrap items-center justify-between gap-2 text-xs">
-        <span style={{ color: 'var(--muted)' }}>
-          Window: <strong style={{ color: 'var(--ink)' }}>{fmtRange(a, b, 'ui')}</strong> · Tap or drag hours
-        </span>
+        <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+          <span style={{ color: 'var(--muted)' }}>
+            Window: <strong style={{ color: 'var(--ink)' }}>{fmtRange(a, b, 'ui')}</strong> · Tap or drag hours
+          </span>
+          {bestWin && days[bestWin.day] && (
+            <span
+              className="inline-flex items-center gap-1 font-bold"
+              style={{ color: 'var(--accent)' }}
+            >
+              <Star className="w-3.5 h-3.5 fill-amber-400 text-amber-600 shrink-0" aria-hidden="true" />
+              Best: {days[bestWin.day].weekdayShort} {fmtRange(bestWin.start, bestWin.end, 'ui')}
+            </span>
+          )}
+        </div>
         {!readOnly && (
           <div className="flex items-center gap-3">
             <button
@@ -217,6 +230,12 @@ export function AvailabilityGrid({
                 const idx = d.index * H + s;
                 const isSelected = Boolean(value[idx]);
                 const count = groupCounts?.[idx] ?? 0;
+                const isBest = Boolean(
+                  bestWin &&
+                    d.index === bestWin.day &&
+                    hour >= bestWin.start &&
+                    hour < bestWin.end
+                );
 
                 return (
                   <button
@@ -226,7 +245,9 @@ export function AvailabilityGrid({
                     aria-pressed={isSelected}
                     aria-label={`${d.weekdayFull} ${fmtHour(hour)}, ${
                       isSelected ? 'free' : 'not selected'
-                    }${totalPeople > 0 ? `, ${count} of ${totalPeople} free` : ''}`}
+                    }${totalPeople > 0 ? `, ${count} of ${totalPeople} free` : ''}${
+                      isBest ? ', best shared slot' : ''
+                    }`}
                     onPointerDown={(e) => handlePointerDown(e, idx)}
                     onClick={(e) => {
                       if (e.detail === 0) {
@@ -234,11 +255,22 @@ export function AvailabilityGrid({
                       }
                     }}
                     onKeyDown={(e) => handleKeyDown(e, d.index, s)}
-                    className="slot-cell flex items-center justify-center gap-1 text-xs font-bold cursor-pointer"
+                    className={`slot-cell relative flex items-center justify-center gap-1 text-xs font-bold cursor-pointer ${
+                      isBest ? 'z-[2]' : ''
+                    }`}
                     style={{
                       height: H > 14 ? '38px' : '44px',
+                      boxShadow: isBest
+                        ? '0 0 0 2px var(--ink), 0 0 0 4px #F59E0B'
+                        : undefined,
                     }}
                   >
+                    {isBest && (
+                      <Star
+                        className="w-3 h-3 fill-amber-400 text-amber-600 shrink-0"
+                        aria-hidden="true"
+                      />
+                    )}
                     {isSelected ? (
                       <>
                         <Check className="w-4 h-4 shrink-0" aria-hidden="true" />

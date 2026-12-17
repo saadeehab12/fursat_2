@@ -13,6 +13,7 @@ import {
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { AvailabilityGrid } from '../components/AvailabilityGrid';
 import { Avatar } from '../components/Avatar';
+import { ConfettiBurst } from '../components/ConfettiBurst';
 import { HeroWindow } from '../components/HeroWindow';
 import { MessageBubble } from '../components/MessageBubble';
 import { OptionRow } from '../components/OptionRow';
@@ -80,6 +81,7 @@ export function PlanPage(props: PlanPageProps) {
   const [shortUrl, setShortUrl] = useState<string | null>(null);
   const [useShortUrl, setUseShortUrl] = useState(false);
   const [shortening, setShortening] = useState(false);
+  const [confettiKey, setConfettiKey] = useState(0);
 
   const prevPeopleCountRef = useRef<number | null>(null);
   const prefilledForPlanIdRef = useRef<string | null>(null);
@@ -272,6 +274,7 @@ export function PlanPage(props: PlanPageProps) {
           ? 'Updated live! Everyone with this link sees your changes.'
           : 'Saved live! Friends opening this link see your hours.';
         setJustSavedMsg(msg);
+        setConfettiKey((k) => k + 1);
         onToast(msg, 'success');
       } else {
         // Demo or legacy mode updates local/hash state
@@ -299,6 +302,7 @@ export function PlanPage(props: PlanPageProps) {
             ? 'Demo updated locally! Create a real plan to share with friends.'
             : 'Updated link! Copy the new message for WhatsApp.';
         setJustSavedMsg(msg);
+        setConfettiKey((k) => k + 1);
         onToast(msg, 'success');
       }
     } catch (err) {
@@ -442,6 +446,7 @@ export function PlanPage(props: PlanPageProps) {
 
   return (
     <main className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-6 lg:py-10 space-y-6">
+      <ConfettiBurst burstKey={confettiKey} theme={theme} />
       {/* Plan Header & Live Process Feedback Strip */}
       <section className="surface-panel p-5 sm:p-6 flex flex-col md:flex-row md:items-center md:justify-between gap-4">
         <div className="space-y-1 min-w-0">
@@ -533,6 +538,7 @@ export function PlanPage(props: PlanPageProps) {
             onChange={setSlots}
             groupCounts={groupCounts}
             totalPeople={plan.people.length}
+            bestWin={primaryWin}
           />
 
           {/* Submit Footer with continuous user feedback */}

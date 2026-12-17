@@ -1,0 +1,141 @@
+{
+  "entities": {
+    "Plan": {
+      "title": "Plan",
+      "description": "A shared 24/7 availability poll created by an organizer and shared via link.",
+      "type": "object",
+      "properties": {
+        "v": {
+          "type": "integer",
+          "description": "Schema version (always 1)."
+        },
+        "id": {
+          "type": "string",
+          "minLength": 6,
+          "maxLength": 16,
+          "pattern": "^[a-z0-9]+$",
+          "description": "Unique plan identifier used in the share URL."
+        },
+        "title": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 60,
+          "description": "Plan title entered by the organizer."
+        },
+        "start": {
+          "type": "string",
+          "minLength": 10,
+          "maxLength": 10,
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$",
+          "description": "Start calendar date in YYYY-MM-DD format."
+        },
+        "days": {
+          "type": "integer",
+          "description": "Number of consecutive days (1 to 7)."
+        },
+        "a": {
+          "type": "integer",
+          "description": "Start hour of day (0 to 23)."
+        },
+        "b": {
+          "type": "integer",
+          "description": "Exclusive end hour of day (1 to 24, greater than a)."
+        },
+        "theme": {
+          "type": "string",
+          "enum": ["chai", "truck"],
+          "description": "Preferred visual theme for the shared plan."
+        },
+        "creatorToken": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "description": "Browser-generated token identifying the organizer."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": [
+        "v",
+        "id",
+        "title",
+        "start",
+        "days",
+        "a",
+        "b",
+        "theme",
+        "creatorToken",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Participant": {
+      "title": "Participant",
+      "description": "A single friend's 24/7 availability bitmask within a plan.",
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 24,
+          "description": "Participant display name."
+        },
+        "mask": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "pattern": "^[A-Za-z0-9_-]+$",
+          "description": "Base64url encoded bitmask of selected 1-hour slots."
+        },
+        "u": {
+          "type": "integer",
+          "description": "Minutes since 2026-01-01T00:00:00Z when last updated."
+        },
+        "ownerKey": {
+          "type": "string",
+          "minLength": 16,
+          "maxLength": 64,
+          "pattern": "^[a-zA-Z0-9_-]+$",
+          "description": "Browser-generated token binding updates to the participant's device."
+        },
+        "createdAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server creation timestamp."
+        },
+        "updatedAt": {
+          "type": "string",
+          "format": "date-time",
+          "description": "Server last update timestamp."
+        }
+      },
+      "required": [
+        "name",
+        "mask",
+        "u",
+        "ownerKey",
+        "createdAt",
+        "updatedAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/plans/{planId}": {
+      "schema": { "$ref": "#/entities/Plan" },
+      "description": "Shared 24/7 group availability plans keyed by unguessable planId."
+    },
+    "/plans/{planId}/participants/{participantId}": {
+      "schema": { "$ref": "#/entities/Participant" },
+      "description": "Individual participant slot bitmasks inside a plan, enabling conflict-free concurrent updates."
+    }
+  }
+}

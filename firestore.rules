@@ -1,0 +1,150 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global safety net: deny everything by default
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // Health check document for startup connection verification
+    match /test/connection {
+      allow get: if true;
+      allow list, write: if false;
+    }
+
+    // Reusable primitives
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isValidPlanId(id) {
+      return id is string && id.size() >= 6 && id.size() <= 16 && id.matches('^[a-z0-9]+$');
+    }
+
+    function isValidParticipantId(id) {
+      return id is string && id.size() >= 6 && id.size() <= 32 && id.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function isValidToken(tok) {
+      return tok is string && tok.size() >= 16 && tok.size() <= 64 && tok.matches('^[a-zA-Z0-9_-]+$');
+    }
+
+    function isValidDateString(s) {
+      return s is string && s.size() == 10 && s.matches('^\\d{4}-\\d{2}-\\d{2}$');
+    }
+
+    function isValidTheme(t) {
+      return t is string && (t == 'chai' || t == 'truck');
+    }
+
+    function isValidPlan(data, planId) {
+      return data.keys().hasAll(['v', 'id', 'title', 'start', 'days', 'a', 'b', 'theme', 'creatorToken', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['v', 'id', 'title', 'start', 'days', 'a', 'b', 'theme', 'creatorToken', 'createdAt', 'updatedAt'])
+        && data.v == 1
+        && data.id == planId
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 60
+        && isValidDateString(data.start)
+        && data.days is int && data.days >= 1 && data.days <= 7
+        && data.a is int && data.a >= 0 && data.a <= 23
+        && data.b is int && data.b >= 1 && data.b <= 24 && data.a < data.b
+        && isValidTheme(data.theme)
+        && isValidToken(data.creatorToken)
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidParticipant(data) {
+      return data.keys().hasAll(['name', 'mask', 'u', 'createdAt', 'updatedAt'])
+        && data.keys().hasOnly(['name', 'mask', 'u', 'createdAt', 'updatedAt'])
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 24
+        && data.mask is string && data.mask.size() >= 1 && data.mask.size() <= 64 && data.mask.matches('^[A-Za-z0-9_-]+$')
+        && data.u is int && data.u >= 0 && data.u <= 2147483647
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidParticipantKey(data) {
+      return data.keys().hasAll(['ownerKey', 'updatedAt'])
+        && data.keys().hasOnly(['ownerKey', 'updatedAt'])
+        && isValidToken(data.ownerKey)
+        && data.updatedAt is timestamp;
+    }
+
+    match /plans/{planId} {
+      // Allow direct lookup by unguessable planId; forbid listing all plans
+      allow get: if isValidPlanId(planId);
+      allow list: if false;
+
+      allow create: if isValidPlanId(planId)
+        && isValidPlan(incoming(), planId)
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time;
+
+      allow update: if isValidPlanId(planId)
+        && isValidPlan(incoming(), planId)
+        && incoming().creatorToken == existing().creatorToken
+        && incoming().id == existing().id
+        && incoming().v == existing().v
+        && incoming().start == existing().start
+        && incoming().days == existing().days
+        && incoming().a == existing().a
+        && incoming().b == existing().b
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'theme', 'updatedAt']);
+
+      allow delete: if false;
+
+      match /participants/{participantId} {
+        allow get, list: if isValidPlanId(planId)
+          && exists(/databases/$(database)/documents/plans/$(planId));
+
+        allow create: if isValidPlanId(planId)
+          && isValidParticipantId(participantId)
+          && isValidParticipant(incoming())
+          && incoming().createdAt == request.time
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/plans/$(planId))
+          && existsAfter(/databases/$(database)/documents/plans/$(planId)/participantKeys/$(participantId));
+
+        allow update: if isValidPlanId(planId)
+          && isValidParticipantId(participantId)
+          && isValidParticipant(incoming())
+          && incoming().createdAt == existing().createdAt
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'mask', 'u', 'updatedAt'])
+          && exists(/databases/$(database)/documents/plans/$(planId))
+          && getAfter(/databases/$(database)/documents/plans/$(planId)/participantKeys/$(participantId)).data.updatedAt == request.time;
+
+        allow delete: if false;
+      }
+
+      // Private write-only ownership lock for participant updates (never readable by clients)
+      match /participantKeys/{participantId} {
+        allow read: if false;
+
+        allow create: if isValidPlanId(planId)
+          && isValidParticipantId(participantId)
+          && isValidParticipantKey(incoming())
+          && incoming().updatedAt == request.time
+          && exists(/databases/$(database)/documents/plans/$(planId))
+          && existsAfter(/databases/$(database)/documents/plans/$(planId)/participants/$(participantId));
+
+        allow update: if isValidPlanId(planId)
+          && isValidParticipantId(participantId)
+          && isValidParticipantKey(incoming())
+          && incoming().ownerKey == existing().ownerKey
+          && incoming().updatedAt == request.time
+          && incoming().diff(existing()).affectedKeys().hasOnly(['ownerKey', 'updatedAt'])
+          && exists(/databases/$(database)/documents/plans/$(planId));
+
+        allow delete: if false;
+      }
+    }
+  }
+}

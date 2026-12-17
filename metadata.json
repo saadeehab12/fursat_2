@@ -1,0 +1,6 @@
+{
+  "name": "Fursat — 24/7 Group Availability & Hangout Planner",
+  "description": "Find the hour everyone is free, 24/7. Share one live link on WhatsApp with Chai and Truck Art themes and Urdu taglines.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

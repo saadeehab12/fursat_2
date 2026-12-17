@@ -1,9 +1,8 @@
-import { useCallback, useEffect, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useState } from 'react';
 import { ErrorBoundary } from './components/ErrorBoundary';
 import { Header } from './components/Header';
 import { ThemeToolbar } from './components/ThemeToolbar';
 import { Toast, type ToastItem } from './components/Toast';
-import { testConnection } from './lib/firebase';
 import {
   loadRecentPlans,
   loadTheme,
@@ -11,10 +10,13 @@ import {
   saveTheme,
 } from './lib/storage';
 import { HomePage } from './pages/HomePage';
-import { PlanPage } from './pages/PlanPage';
 import { navigate, parseRoute, type Route } from './router';
 import { THEMES } from './themes';
 import type { RecentPlan, ThemeId } from './types';
+
+const PlanPage = lazy(() =>
+  import('./pages/PlanPage').then((m) => ({ default: m.PlanPage }))
+);
 
 function AppContent() {
   const [route, setRoute] = useState<Route>(() => parseRoute());
@@ -27,7 +29,7 @@ function AppContent() {
   }, [theme]);
 
   useEffect(() => {
-    testConnection();
+    import('./lib/firebase').then((m) => m.testConnection()).catch(() => {});
   }, []);
 
   useEffect(() => {
@@ -104,34 +106,47 @@ function AppContent() {
           />
         )}
 
-        {route.name === 'plan' && (
-          <PlanPage
-            mode="db"
-            planId={route.id}
-            theme={theme}
-            onRememberPlan={handleRememberPlan}
-            onToast={showToast}
-          />
-        )}
+        {(route.name === 'plan' || route.name === 'demo' || route.name === 'legacy') && (
+          <Suspense
+            fallback={
+              <main className="max-w-6xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
+                <div className="surface-panel p-8 animate-pulse space-y-4">
+                  <div className="h-6 w-48 rounded" style={{ backgroundColor: 'var(--bg-subtle)' }} />
+                  <div className="h-64 rounded-xl" style={{ backgroundColor: 'var(--bg-subtle)' }} />
+                </div>
+              </main>
+            }
+          >
+            {route.name === 'plan' && (
+              <PlanPage
+                mode="db"
+                planId={route.id}
+                theme={theme}
+                onRememberPlan={handleRememberPlan}
+                onToast={showToast}
+              />
+            )}
 
-        {route.name === 'demo' && (
-          <PlanPage
-            mode="demo"
-            variant={route.variant}
-            theme={theme}
-            onRememberPlan={handleRememberPlan}
-            onToast={showToast}
-          />
-        )}
+            {route.name === 'demo' && (
+              <PlanPage
+                mode="demo"
+                variant={route.variant}
+                theme={theme}
+                onRememberPlan={handleRememberPlan}
+                onToast={showToast}
+              />
+            )}
 
-        {route.name === 'legacy' && (
-          <PlanPage
-            mode="legacy"
-            payload={route.payload}
-            theme={theme}
-            onRememberPlan={handleRememberPlan}
-            onToast={showToast}
-          />
+            {route.name === 'legacy' && (
+              <PlanPage
+                mode="legacy"
+                payload={route.payload}
+                theme={theme}
+                onRememberPlan={handleRememberPlan}
+                onToast={showToast}
+              />
+            )}
+          </Suspense>
         )}
 
         {route.name === 'notfound' && (

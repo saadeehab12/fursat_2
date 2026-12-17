@@ -1,7 +1,6 @@
 import { ArrowRight, Calendar, Clock, Link2, Loader2, Sparkles } from 'lucide-react';
 import { useState, type FormEvent } from 'react';
 import { fmtHour, fmtRange, todayIso } from '../lib/dates';
-import { createPlanInDb } from '../lib/planStore';
 import { navigate } from '../router';
 import { THEMES } from '../themes';
 import type { RecentPlan, ThemeId } from '../types';
@@ -60,6 +59,7 @@ export function HomePage({
 
     setSubmitting(true);
     try {
+      const { createPlanInDb } = await import('../lib/planStore');
       const created = await createPlanInDb({
         title: trimmed,
         start,

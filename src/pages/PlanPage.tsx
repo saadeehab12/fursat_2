@@ -4,6 +4,7 @@ import {
   Link2,
   Loader2,
   Radio,
+  Scissors,
   Send,
   Share2,
   Users,
@@ -26,6 +27,7 @@ import { DEMO_247_EVENT, DEMO_EVENT } from '../lib/demo';
 import { mergeEvents } from '../lib/merge';
 import { buildWhatsAppMessage } from '../lib/message';
 import { saveParticipantSlotsInDb, subscribeToPlan } from '../lib/planStore';
+import { getCachedShortUrl, shortenPlanUrl } from '../lib/shorten';
 import { maskToSlots, slotsToMask } from '../lib/slots';
 import {
   getParticipantCredential,
@@ -75,6 +77,9 @@ export function PlanPage(props: PlanPageProps) {
   const [justSavedMsg, setJustSavedMsg] = useState('');
   const [legacyMergeInput, setLegacyMergeInput] = useState('');
   const [copiedFlag, setCopiedFlag] = useState<'msg' | 'link' | null>(null);
+  const [shortUrl, setShortUrl] = useState<string | null>(null);
+  const [useShortUrl, setUseShortUrl] = useState(false);
+  const [shortening, setShortening] = useState(false);
 
   const prevPeopleCountRef = useRef<number | null>(null);
   const prefilledForPlanIdRef = useRef<string | null>(null);
@@ -224,10 +229,22 @@ export function PlanPage(props: PlanPageProps) {
     return window.location.href;
   }, [plan, props.mode]);
 
+  useEffect(() => {
+    const cached = getCachedShortUrl(shareUrl);
+    if (cached) {
+      setShortUrl(cached);
+    } else {
+      setShortUrl(null);
+      setUseShortUrl(false);
+    }
+  }, [shareUrl]);
+
+  const activeShareUrl = useShortUrl && shortUrl ? shortUrl : shareUrl;
+
   const whatsAppText = useMemo(() => {
     if (!plan) return '';
-    return buildWhatsAppMessage(plan, shareUrl, windows[0]);
-  }, [plan, shareUrl, windows]);
+    return buildWhatsAppMessage(plan, activeShareUrl, windows[0]);
+  }, [plan, activeShareUrl, windows]);
 
   const selectedCount = slots.filter(Boolean).length;
 
@@ -292,8 +309,33 @@ export function PlanPage(props: PlanPageProps) {
     }
   };
 
+  const handleShortenLink = async () => {
+    if (shortUrl) {
+      const nextUse = !useShortUrl;
+      setUseShortUrl(nextUse);
+      onToast(
+        nextUse ? `Short link active: ${shortUrl}` : 'Switched back to full Fursat link.',
+        'info'
+      );
+      return;
+    }
+
+    setShortening(true);
+    try {
+      const shortened = await shortenPlanUrl(shareUrl);
+      setShortUrl(shortened);
+      setUseShortUrl(true);
+      onToast(`Shortened to ${shortened} for WhatsApp!`, 'success');
+    } catch (err) {
+      const msg = err instanceof Error ? err.message : 'Could not shorten link right now.';
+      onToast(msg, 'error');
+    } finally {
+      setShortening(false);
+    }
+  };
+
   const handleCopy = async (kind: 'msg' | 'link') => {
-    const text = kind === 'msg' ? whatsAppText : shareUrl;
+    const text = kind === 'msg' ? whatsAppText : activeShareUrl;
     try {
       await navigator.clipboard.writeText(text);
       setCopiedFlag(kind);
@@ -315,7 +357,7 @@ export function PlanPage(props: PlanPageProps) {
         await navigator.share({
           title: plan ? `Fursat: ${plan.title}` : 'Fursat Plan',
           text: whatsAppText,
-          url: shareUrl,
+          url: activeShareUrl,
         });
         return;
       } catch {
@@ -633,9 +675,42 @@ export function PlanPage(props: PlanPageProps) {
 
             {/* WhatsApp Bubble & Share Actions */}
             <div className="pt-3 border-t space-y-3" style={{ borderColor: 'rgba(120, 100, 80, 0.2)' }}>
-              <p className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--muted)' }}>
-                Ready for WhatsApp
-              </p>
+              <div className="flex items-center justify-between gap-2">
+                <p className="text-xs font-bold uppercase tracking-wider" style={{ color: 'var(--muted)' }}>
+                  Ready for WhatsApp
+                </p>
+                <button
+                  type="button"
+                  disabled={shortening}
+                  onClick={handleShortenLink}
+                  className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs font-bold rounded-lg cursor-pointer disabled:opacity-50"
+                  style={{
+                    backgroundColor: useShortUrl ? 'var(--ink)' : 'var(--bg-subtle)',
+                    color: useShortUrl ? 'var(--panel-bg)' : 'var(--ink)',
+                  }}
+                >
+                  {shortening ? (
+                    <>
+                      <Loader2 className="w-3.5 h-3.5 animate-spin" aria-hidden="true" />
+                      Shortening...
+                    </>
+                  ) : (
+                    <>
+                      <Scissors className="w-3.5 h-3.5" aria-hidden="true" />
+                      {shortUrl
+                        ? useShortUrl
+                          ? 'Using short link (undo)'
+                          : 'Use short link'
+                        : 'Shorten link'}
+                    </>
+                  )}
+                </button>
+              </div>
+              {useShortUrl && shortUrl && (
+                <p className="text-xs font-semibold tabular-nums" style={{ color: 'var(--accent)' }}>
+                  Shortened for WhatsApp ({shortUrl.length} chars vs {shareUrl.length} chars): {shortUrl}
+                </p>
+              )}
               <MessageBubble text={whatsAppText} />
               <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
                 <button
